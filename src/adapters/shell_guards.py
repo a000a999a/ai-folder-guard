@@ -28,10 +28,14 @@ _dangerous() {{
         case "$a" in -*r*|-*R*|--recursive) recursive=1;; esac
     done
     [ "$recursive" -eq 0 ] && return 1
-    # Allow system temp dirs — git uses rm -rf /tmp/tmp.* internally
+    # Allow system temp dirs — git uses rm -rf /tmp/tmp.* internally —
+    # and the yay AUR build cache (makepkg wipes src/ and pkg/ on every build).
+    # Any path containing ".." is never exempt, so it can't escape those dirs.
     for a in "$@"; do
         case "$a" in
+            *..*) return 0;;
             /tmp/*|/var/tmp/*|/run/tmp/*) ;;
+            "$HOME"/.cache/yay/*) ;;
             -*) ;;
             *) return 0;;
         esac

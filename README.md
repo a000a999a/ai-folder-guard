@@ -20,7 +20,7 @@ Three layers of protection:
 
 1. **Folder guard** — blacklist or whitelist mode. Blacklist blocks named sensitive paths; whitelist blocks everything under home except explicitly allowed paths. Claude Code's PreToolUse hook intercepts every tool call before execution. Ignore-file adapters tell other AI tools which paths to skip.
 
-2. **Shell guards** — thin wrapper scripts in `~/.local/bin/` that sit ahead of `rm`, `git` and `docker` in PATH. Any call with dangerous flags (recursive delete, force push, hard reset, container/image removal) triggers a prompt before the real command runs. Works for every tool that uses the shell.
+2. **Shell guards** — thin wrapper scripts in `~/.local/bin/` that sit ahead of `rm`, `git` and `docker` in PATH. Any call with dangerous flags (recursive delete, force push, hard reset, container/image removal) triggers a prompt before the real command runs. Works for every tool that uses the shell. Recursive `rm` runs without a prompt only when every path is under `/tmp/`, `/var/tmp/`, `/run/tmp/` or the yay AUR build cache `~/.cache/yay/` (makepkg wipes its `src/` and `pkg/` dirs on every build); any path containing `..` always prompts.
 
 3. **Git hooks** — global `pre-push` and `pre-commit` hooks via `core.hooksPath`. Catches force pushes to protected branches and large bulk deletions at the git level, regardless of which tool made the commit.
 

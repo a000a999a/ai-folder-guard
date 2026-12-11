@@ -9,7 +9,7 @@
     "~/.config/anthropic",
     "~/.local/share/keyrings",
     "~/Documents/Passwords",
-    "~/Documents/TaxData"
+    "~/private-folder/finance"
   ],
   "allowed": [
     "~/Projects",

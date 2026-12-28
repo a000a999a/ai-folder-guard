@@ -145,9 +145,22 @@ def cmd_uninstall(args):
             print(f"Uninstall for '{tool}' not supported (delete the ignore file manually).")
 
 
+def _confirm_linux_user():
+    """Only sudo sees the Linux password; a cached sudo login does not count."""
+    import subprocess
+    try:
+        ok = subprocess.run(["/usr/bin/sudo", "-k", "-v", "-p",
+                             "Linux password for %p: "]).returncode == 0
+    except FileNotFoundError:
+        sys.exit("This command needs sudo. Nothing changed.")
+    if not ok:
+        sys.exit("Linux password not confirmed. Nothing changed.")
+
+
 def cmd_set_password(args):
     import getpass
     import webauth
+    _confirm_linux_user()
     user = args.user or getpass.getuser()
     pw = getpass.getpass(f"New password for the web page (user {user}): ")
     if pw != getpass.getpass("Repeat: "):
@@ -156,7 +169,7 @@ def cmd_set_password(args):
         webauth.set_password(user, pw)
     except ValueError as e:
         sys.exit(f"{e} Nothing changed.")
-    print("Password saved. Restart the web page to use it.")
+    print("Password saved. It works at once; open sessions are logged out.")
 
 
 def cmd_serve(args):
@@ -224,7 +237,7 @@ def main():
     ps.add_argument("--cert", help="HTTPS certificate (needed outside this machine)")
     ps.add_argument("--key", help="Private key of the certificate")
 
-    psp = sub.add_parser("set-password", help="Set the password of the web UI")
+    psp = sub.add_parser("set-password", help="Create or reset the password of the web UI")
     psp.add_argument("--user", help="User name for the page (default: your user)")
 
     pl = sub.add_parser("log", help="Show audit log")

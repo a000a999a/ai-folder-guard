@@ -61,7 +61,10 @@ folder-guard status
 http://127.0.0.1:7799
 ```
 
-The page needs a login. The installer asks for a password; change it later with `folder-guard set-password` and restart the service. Use a separate password, not your system login. Only a hash is stored.
+The page needs a login. The installer asks for a password. Use a separate one, not your system login. Only a hash is stored.
+
+- **Change it:** "Change password" on the page (needs the current password).
+- **Forgot it:** `folder-guard set-password` in a terminal on the machine. It asks for your system password through `sudo`; the web page never sees that one.
 
 By default the page is reachable on the machine itself only. To open it from another machine, HTTPS and a list of allowed addresses are required:
 
@@ -100,7 +103,7 @@ folder-guard status                            Show full status
 folder-guard install --tool <name>             Install adapter
 folder-guard uninstall --tool <name>           Remove adapter
 folder-guard serve [--port 7799]               Start web UI (more options: serve --help)
-folder-guard set-password                      Set the password of the web UI
+folder-guard set-password                      Create or reset the password of the web UI
 folder-guard log [--n 20]                      Show audit log
 ```
 

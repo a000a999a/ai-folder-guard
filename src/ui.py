@@ -79,7 +79,7 @@ select{padding:5px 8px;border:1px solid var(--border);border-radius:6px;backgrou
 <div class="host-banner">
   <div class="machine">{{ hostname }}</div>
   <div class="sub">AI Folder Guard &mdash; filesystem protection for AI coding tools &mdash; <a href="https://github.com/a000a999a/ai-folder-guard" style="color:rgba(255,255,255,.8)">GitHub</a></div>
-  <form method="post" action="/logout" style="margin-top:8px"><button type="submit">Log out</button></form>
+  <form method="post" action="/logout" style="margin-top:8px"><a href="/password" style="color:rgba(255,255,255,.8);margin-right:12px">Change password</a><button type="submit">Log out</button></form>
 </div>
 <div class="content">
 

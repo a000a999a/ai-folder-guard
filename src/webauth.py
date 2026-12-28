@@ -1,4 +1,5 @@
 """AI Folder Guard — login and access rules for the web UI."""
+import hashlib
 import hmac
 import ipaddress
 import json
@@ -22,7 +23,7 @@ MAX_FAILURES = 5
 LOCK_SECONDS = 60
 SESSION_TIME = timedelta(hours=8)
 
-_LOGIN = Template("""<!doctype html>
+_HEAD = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI Folder Guard — {{ hostname }}</title>
@@ -33,17 +34,32 @@ h1{font-size:1.8rem;line-height:1.1}
 input,button{width:100%;box-sizing:border-box;padding:9px 10px;margin:4px 0 12px;font:inherit}
 .err{color:#dc2626}
 </style></head><body>
-<h1>{{ hostname }}</h1><p>AI Folder Guard</p>
+<h1>{{ hostname }}</h1>
+"""
+
+_LOGIN = Template(_HEAD + """<p>AI Folder Guard</p>
 {% if error %}<p class="err">{{ error }}</p>{% endif %}
 <form method="post" action="/login">
 <label>User<input name="user" autocomplete="username" required autofocus></label>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <button type="submit">Log in</button>
-</form></body></html>""", autoescape=True)
+</form>
+<p>Forgot the password? Run <code>folder-guard set-password</code> in a terminal on {{ hostname }}.</p>
+</body></html>""", autoescape=True)
+
+_CHANGE = Template(_HEAD + """<p>Change the page password</p>
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<form method="post" action="/password">
+<label>Current password<input name="current" type="password" autocomplete="current-password" required autofocus></label>
+<label>New password (at least {{ min_length }} characters)<input name="new" type="password" autocomplete="new-password" required></label>
+<label>Repeat the new password<input name="repeat" type="password" autocomplete="new-password" required></label>
+<button type="submit">Change password</button>
+</form><p><a href="/">Back</a></p></body></html>""", autoescape=True)
 
 _lock = threading.Lock()
 _failures = 0
 _locked_until = 0.0
+_auth = {}
 
 
 def set_password(user: str, password: str) -> None:
@@ -63,6 +79,22 @@ def set_password(user: str, password: str) -> None:
         raise
 
 
+def _load(app) -> dict:
+    """Login data; read again when the file changes, so a reset works at once."""
+    global _auth
+    st = AUTH_FILE.stat()
+    version = (st.st_mtime_ns, st.st_ino)
+    auth = _auth
+    if auth.get("version") != version:
+        auth = json.loads(AUTH_FILE.read_text())
+        auth["version"] = version
+        # Ties a session to one password: every change logs out all sessions.
+        auth["login_id"] = hashlib.sha256(auth["session_key"].encode()).hexdigest()[:16]
+        app.secret_key = auth["session_key"]
+        _auth = auth
+    return auth
+
+
 def is_loopback(host: str) -> bool:
     try:
         return ipaddress.ip_address(host).is_loopback
@@ -70,18 +102,36 @@ def is_loopback(host: str) -> bool:
         return False
 
 
+def _attempt(check):
+    """Run one password check. Returns None if it is right, else (message, status)."""
+    global _failures, _locked_until
+    with _lock:
+        if time.monotonic() < _locked_until:
+            return "Too many wrong tries. Wait a minute.", 429
+        if check():
+            _failures = 0
+            return None
+        _failures += 1
+        if _failures >= MAX_FAILURES:
+            _failures = 0
+            _locked_until = time.monotonic() + LOCK_SECONDS
+        return "Wrong user or password.", 401
+
+
 def setup(app, allow=(), tls=False) -> None:
     """Protect every route of the app. Raises if no password is set."""
-    auth = json.loads(AUTH_FILE.read_text())
-    user, pw_hash = auth["user"], auth["hash"]
     allowed = {ipaddress.ip_address(a) for a in allow}
-
-    app.secret_key = auth["session_key"]
+    _load(app)
     app.permanent_session_lifetime = SESSION_TIME
     app.config.update(SESSION_COOKIE_NAME="folder_guard",
                       SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE="Strict",
                       SESSION_COOKIE_SECURE=tls)
+
+    def start_session():
+        session.clear()
+        session.permanent = True
+        session["login"] = _load(app)["login_id"]
 
     @app.before_request
     def protect():
@@ -92,7 +142,8 @@ def setup(app, allow=(), tls=False) -> None:
         if request.method == "POST" and \
                 request.headers.get("Origin") != request.host_url.rstrip("/"):
             abort(403)
-        if request.endpoint == "login" or session.get("user") == user:
+        login_id = _load(app)["login_id"]
+        if request.endpoint == "login" or session.get("login") == login_id:
             return None
         if request.method == "GET" and request.endpoint == "index":
             return redirect(url_for("login"))
@@ -106,29 +157,43 @@ def setup(app, allow=(), tls=False) -> None:
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
-        global _failures, _locked_until
         error, status = None, 200
         if request.method == "POST":
-            with _lock:
-                if time.monotonic() < _locked_until:
-                    error, status = "Too many wrong tries. Wait a minute.", 429
-                else:
-                    ok_user = hmac.compare_digest(
-                        request.form.get("user", "").encode(), user.encode())
-                    ok_pw = check_password_hash(
-                        pw_hash, request.form.get("password", ""))
-                    if ok_user and ok_pw:
-                        _failures = 0
-                        session.clear()
-                        session.permanent = True
-                        session["user"] = user
-                        return redirect(url_for("index"))
-                    _failures += 1
-                    if _failures >= MAX_FAILURES:
-                        _failures = 0
-                        _locked_until = time.monotonic() + LOCK_SECONDS
-                    error, status = "Wrong user or password.", 401
+            auth = _load(app)
+            user = request.form.get("user", "").encode()
+            password = request.form.get("password", "")
+
+            def check():
+                ok_user = hmac.compare_digest(user, auth["user"].encode())
+                return check_password_hash(auth["hash"], password) and ok_user
+
+            failed = _attempt(check)
+            if not failed:
+                start_session()
+                return redirect(url_for("index"))
+            error, status = failed
         return _LOGIN.render(hostname=socket.gethostname(), error=error), status
+
+    @app.route("/password", methods=["GET", "POST"])
+    def change_password():
+        error, status = None, 200
+        if request.method == "POST":
+            auth = _load(app)
+            new = request.form.get("new", "")
+            if new != request.form.get("repeat", ""):
+                error, status = "The two new passwords are different.", 400
+            elif len(new) < MIN_LENGTH:
+                error, status = f"The password needs at least {MIN_LENGTH} characters.", 400
+            else:
+                failed = _attempt(lambda: check_password_hash(
+                    auth["hash"], request.form.get("current", "")))
+                if not failed:
+                    set_password(auth["user"], new)
+                    start_session()
+                    return redirect(url_for("index"))
+                error, status = failed
+        return _CHANGE.render(hostname=socket.gethostname(), error=error,
+                              min_length=MIN_LENGTH), status
 
     @app.route("/logout", methods=["POST"])
     def logout():

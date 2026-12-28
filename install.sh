@@ -39,6 +39,11 @@ RestartSec=3
 WantedBy=default.target
 EOF
 
+if [ ! -f "$DEST/web-auth.json" ]; then
+    echo "Choose a password for the web page (not your login password)."
+    "$BIN/folder-guard" set-password
+fi
+
 systemctl --user daemon-reload
 systemctl --user enable --now ai-folder-guard.service
 echo "Web UI service started (port 7799)."
@@ -50,5 +55,4 @@ echo "Quick start:"
 echo "  folder-guard status"
 echo "  folder-guard add ~/Documents/Secrets"
 echo "  folder-guard install --tool claude-code"
-LOCAL_IP=$(ip route get 1 2>/dev/null | awk '{print $7; exit}' || echo "localhost")
-echo "  Web UI: http://$LOCAL_IP:7799"
+echo "  Web UI: http://127.0.0.1:7799"

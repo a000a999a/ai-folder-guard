@@ -58,7 +58,15 @@ folder-guard status
 ## Web UI
 
 ```
-http://<machine-ip>:7799
+http://127.0.0.1:7799
+```
+
+The page needs a login. The installer asks for a password; change it later with `folder-guard set-password` and restart the service. Use a separate password, not your system login. Only a hash is stored.
+
+By default the page is reachable on the machine itself only. To open it from another machine, HTTPS and a list of allowed addresses are required:
+
+```bash
+folder-guard serve --host 192.0.2.10 --allow 192.0.2.20 --cert cert.pem --key key.pem
 ```
 
 The page shows the machine hostname prominently so you always know which machine you are editing. Add/remove blocked paths, switch modes, and view the audit log.
@@ -91,7 +99,8 @@ folder-guard action ask|deny                   Set response action
 folder-guard status                            Show full status
 folder-guard install --tool <name>             Install adapter
 folder-guard uninstall --tool <name>           Remove adapter
-folder-guard serve [--port 7799]               Start web UI
+folder-guard serve [--port 7799]               Start web UI (more options: serve --help)
+folder-guard set-password                      Set the password of the web UI
 folder-guard log [--n 20]                      Show audit log
 ```
 

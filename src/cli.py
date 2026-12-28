@@ -145,11 +145,31 @@ def cmd_uninstall(args):
             print(f"Uninstall for '{tool}' not supported (delete the ignore file manually).")
 
 
+def cmd_set_password(args):
+    import getpass
+    import webauth
+    user = args.user or getpass.getuser()
+    pw = getpass.getpass(f"New password for the web page (user {user}): ")
+    if pw != getpass.getpass("Repeat: "):
+        sys.exit("The two passwords are different. Nothing changed.")
+    try:
+        webauth.set_password(user, pw)
+    except ValueError as e:
+        sys.exit(f"{e} Nothing changed.")
+    print("Password saved. Restart the web page to use it.")
+
+
 def cmd_serve(args):
-    port = args.port or 7799
-    host = args.host or "127.0.0.1"
+    import webauth
+    tls = (args.cert, args.key) if args.cert and args.key else None
+    if not webauth.is_loopback(args.host) and not tls:
+        sys.exit("Outside this machine the page needs HTTPS: add --cert and --key.")
     import ui
-    ui.app.run(host=host, port=port)
+    try:
+        webauth.setup(ui.app, allow=args.allow, tls=bool(tls))
+    except FileNotFoundError:
+        sys.exit("No password set. Run: folder-guard set-password")
+    ui.app.run(host=args.host, port=args.port, ssl_context=tls)
 
 
 def cmd_log(args):
@@ -198,7 +218,14 @@ def main():
 
     ps = sub.add_parser("serve", help="Start web UI")
     ps.add_argument("--port", type=int, default=7799)
-    ps.add_argument("--host", default="0.0.0.0", help="Bind address (default: 0.0.0.0)")
+    ps.add_argument("--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)")
+    ps.add_argument("--allow", nargs="+", default=[], metavar="IP",
+                    help="Other machines that may open the page")
+    ps.add_argument("--cert", help="HTTPS certificate (needed outside this machine)")
+    ps.add_argument("--key", help="Private key of the certificate")
+
+    psp = sub.add_parser("set-password", help="Set the password of the web UI")
+    psp.add_argument("--user", help="User name for the page (default: your user)")
 
     pl = sub.add_parser("log", help="Show audit log")
     pl.add_argument("--n", type=int, default=20)
@@ -208,7 +235,7 @@ def main():
         "add": cmd_add, "remove": cmd_remove, "exempt": cmd_exempt,
         "list": cmd_list, "mode": cmd_mode, "action": cmd_action,
         "status": cmd_status, "install": cmd_install, "uninstall": cmd_uninstall,
-        "serve": cmd_serve, "log": cmd_log,
+        "serve": cmd_serve, "set-password": cmd_set_password, "log": cmd_log,
     }
     fn = dispatch.get(args.cmd)
     if fn:

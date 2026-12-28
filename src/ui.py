@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""AI Folder Guard — web UI (Flask, localhost:7799)."""
+"""AI Folder Guard — web UI (Flask). Start it with `cli.py serve` (login: webauth.py)."""
 import json
 import os
 import socket
@@ -79,6 +79,7 @@ select{padding:5px 8px;border:1px solid var(--border);border-radius:6px;backgrou
 <div class="host-banner">
   <div class="machine">{{ hostname }}</div>
   <div class="sub">AI Folder Guard &mdash; filesystem protection for AI coding tools &mdash; <a href="https://github.com/a000a999a/ai-folder-guard" style="color:rgba(255,255,255,.8)">GitHub</a></div>
+  <form method="post" action="/logout" style="margin-top:8px"><button type="submit">Log out</button></form>
 </div>
 <div class="content">
 
@@ -286,7 +287,7 @@ def index():
     cc_installed = claude_code.is_installed()
     hostname = socket.gethostname()
     home = str(Path.home())
-    t = Template(_HTML)
+    t = Template(_HTML, autoescape=True)
     return t.render(cfg=_Obj(cfg), log=log, cc_installed=cc_installed,
                     hostname=hostname, home=home)
 
@@ -357,7 +358,3 @@ def browse():
         "dirs": dirs,
         "roots": _ROOTS
     }), 200, {"Content-Type": "application/json"}
-
-
-if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=7799)

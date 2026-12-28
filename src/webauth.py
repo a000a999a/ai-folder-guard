@@ -33,6 +33,8 @@ body{font:15px/1.6 system-ui,sans-serif;max-width:340px;margin:12vh auto;padding
 h1{font-size:1.8rem;line-height:1.1}
 input,button{width:100%;box-sizing:border-box;padding:9px 10px;margin:4px 0 12px;font:inherit}
 .err{color:#dc2626}
+ol{padding-left:1.3em}li{margin-bottom:8px}
+pre{margin:4px 0;padding:8px 10px;border:1px solid #8886;border-radius:6px;overflow-x:auto}
 </style></head><body>
 <h1>{{ hostname }}</h1>
 """
@@ -44,7 +46,19 @@ _LOGIN = Template(_HEAD + """<p>AI Folder Guard</p>
 <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
 <button type="submit">Log in</button>
 </form>
-<p>Forgot the password? Run <code>folder-guard set-password</code> in a terminal on {{ hostname }}.</p>
+<details{% if error %} open{% endif %}><summary>Forgot the password?</summary>
+<ol>
+<li>Open a terminal on <b>{{ hostname }}</b>, logged in as yourself (not root). From another computer, connect with SSH first.</li>
+<li>Run this command:<pre>folder-guard set-password</pre></li>
+<li>Type your <b>Linux password</b> for {{ hostname }} and press Enter. Nothing shows while you type.</li>
+<li>Type a <b>new page password</b> (at least {{ min_length }} characters, not your Linux password), press Enter, and type it again.</li>
+<li>Wait until it says &ldquo;Password saved&rdquo;.</li>
+<li>Come back to this page and log in with your Linux <b>user name</b> and the <b>new page password</b>.</li>
+</ol>
+<p>The new password works at once, and every open session is logged out. After {{ max_failures }} wrong tries, wait a minute before you log in.</p>
+<p>Never type your Linux password on this page.</p>
+</details>
+<p>To change a password you still know, log in and choose &ldquo;Change password&rdquo;.</p>
 </body></html>""", autoescape=True)
 
 _CHANGE = Template(_HEAD + """<p>Change the page password</p>
@@ -172,7 +186,8 @@ def setup(app, allow=(), tls=False) -> None:
                 start_session()
                 return redirect(url_for("index"))
             error, status = failed
-        return _LOGIN.render(hostname=socket.gethostname(), error=error), status
+        return _LOGIN.render(hostname=socket.gethostname(), error=error,
+                             min_length=MIN_LENGTH, max_failures=MAX_FAILURES), status
 
     @app.route("/password", methods=["GET", "POST"])
     def change_password():
